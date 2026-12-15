@@ -1,0 +1,588 @@
+
+<div class="project-container">
+
+    <div class="row mb-lg-4 mb-md-3 mb-3">
+        <div class="col" >
+            <h2 >Abstract</h2>
+            <p class="text">
+Open-Vocabulary Semantic Segmentation (OVSS) is a key perception capability for autonomous mobile robots, yet its accuracy degrades under domain shift, especially indoors, where a robot moves frequently between heterogeneous rooms and scenes. Standard continual test-time adaptation methods require costly online fine-tuning and risk overfitting to the current domain. In contrast, model merging methods adapt once before deployment or select experts independently per frame, neglecting the temporal correlation in the robot's data stream. To bridge the gap between them, we propose NEMO (Navigating Experts, Merging Online), a training-free framework for continual test-time adaptation of OVSS models. From a library of domain-specific LoRA experts, NEMO retrieves the most relevant adapters at each frame via multi-descriptor indexing and introduces a continual merging strategy to fuse adapters over time. On ScanNet and ScanNet++, and with two OVSS architectures, NEMO consistently outperforms state-of-the-art model merging baselines. We further validate it on a scene graph generated with data from a real robot-mounted RGB-D camera, demonstrating its effectiveness for real-world deployments of autonomous robots.
+            </p>
+        </div>
+
+    </div>
+
+    <div class="row mb-lg-4 mb-md-3 mb-3">
+        <div class="col" >
+            <h2 >Scenario</h2>
+            <p class="text">
+                Open-vocabulary segmentation models let a robot recognize arbitrary object categories defined by text queries,
+                but their accuracy drops under <i>domain shift</i>. Indoors, this is especially severe: the robot observes the
+                world through low-cost sensors, under varying lighting and from narrow viewpoints, and it moves frequently across
+                rooms (offices, kitchens, bedrooms) and environment types (university facilities, apartments).
+                Continual test-time adaptation methods fine-tune the model online, but they require costly backpropagation on the
+                robot's hardware and risk overfitting. Model merging methods avoid training by combining pre-trained experts,
+                but they either merge once before deployment or select experts independently for each frame, ignoring the
+                temporal continuity of the robot's data stream. NEMO bridges these two paradigms.
+            </p>
+            <img src="/assets/img/projects/nemo/intro.jpg" style="width: 60%;">
+             <p class="image-caption">NEMO is a framework for training-free continual test-time adaptation for autonomous mobile robots.
+                It leverages a large library of adapters (domain experts) that are continuously retrieved and aggregated inside a
+                frozen architecture.</p>
+        </div>
+
+    </div>
+
+    <div class="row mb-lg-4 mb-md-3 mb-3">
+        <div class="col" >
+            <h2>Method</h2>
+                <p class="text">
+NEMO builds a library of Low-Rank Adapters (LoRAs), each trained on a specific domain (e.g., a single environment).
+At test time, each frame is encoded with CLIP, which acts as a <i>domain navigator</i> to retrieve the top-\(K\) experts
+most relevant to the current image. The retrieved experts are then merged into the frozen segmentation model.
+With respect to SemLA, our closest competitor, NEMO introduces two key advances:
+                </p>
+                <ul class="text" style="text-align: left;">
+                    <li><b>Multi-descriptor indexing</b>: instead of describing each domain with a single CLIP embedding, the
+                        embeddings of its images are clustered with k-means, and the resulting \(C\) centroids form a set of
+                        descriptors, each summarizing one visual aspect of the domain (e.g., a viewpoint or a sub-area).
+                        A domain is retrieved according to the minimum distance between the current frame and any of its
+                        descriptors, giving a finer characterization that remains reliable as the library grows to
+                        hundreds of experts.</li>
+                    <li><b>Continual merging</b>: NEMO keeps \(K\) adapter slots inside the model that accumulate knowledge
+                        over time. At every frame, the retrieved experts are paired with the slots trained on the most similar
+                        domains through optimal matching (Hungarian algorithm), averaged with them, and finally concatenated
+                        along the rank dimension into a single adapter. The model thus evolves smoothly with the environment
+                        instead of being reset frame by frame, a wrong retrieval is never applied alone, and the model
+                        complexity stays constant.</li>
+                </ul>
+                <p class="text">
+The framework requires no backpropagation at test time, is backbone-agnostic (it only needs linear layers to attach LoRAs),
+and is naturally extensible: a new expert can be added to the library at any time without any retraining.
+                </p>
+            <img src="/assets/img/projects/nemo/method.jpg" style="width: 100%;">
+             <p class="image-caption">Framework overview. Each image is encoded through CLIP, and the resulting embedding is used as a
+                query for adapter retrieval. The adapters most aligned with the current frame are then integrated into the model using
+                a continual merging strategy.</p>
+        </div>
+
+    </div>
+
+    <div class="row mb-lg-4 mb-md-3 mb-3">
+        <div class="col" >
+            <h2>Experiments</h2>
+            <p class="text">
+                We evaluate NEMO on ScanNet and ScanNet++, treating each scene as a distinct domain, with two OVSS models:
+                CAT-Seg (Vision Transformer) and SED (ConvNeXt). Our library contains 1421 LoRA adapters, one per scene,
+                used jointly without distinguishing their dataset of origin. When testing on a scene, its own adapter is removed
+                from the library. NEMO outperforms all baselines in every environment type, on both datasets and architectures,
+                improving over SemLA by +1.8 and +2.3 mIoU on average with CAT-Seg and SED, respectively.
+            </p>
+            <div class="table-responsive nemo-table" style="max-width: 36rem;">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th>Method</th><th>CAT-Seg</th><th>SED</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Zero-shot</td><td>42.6</td><td>39.0</td></tr>
+                        <tr><td>Pre-adapt. oracle (Uniform)<sup>&dagger;</sup></td><td>46.4</td><td>45.9</td></tr>
+                        <tr><td>Pre-adapt. full library (Uniform)</td><td>44.6</td><td>43.6</td></tr>
+                        <tr><td>Per-frame (SemLA)</td><td>48.6</td><td>47.8</td></tr>
+                        <tr class="nemo-ours"><td><b>NEMO (ours)</b></td><td><b>50.4</b> <small class="nemo-gain">+1.8</small></td><td><b>50.1</b> <small class="nemo-gain">+2.3</small></td></tr>
+                    </tbody>
+                </table>
+            </div>
+             <p class="image-caption">Mean segmentation accuracy (mIoU) averaged over the main environment types and the validation
+                splits of ScanNet and ScanNet++. <span class="nemo-gain">Green</span>: improvement of NEMO over SemLA.
+                <sup>&dagger;</sup>The oracle uses the environment type of the target scene, which is
+                unavailable at test time, and serves only as a reference. Per-environment results are in the additional results below.</p>
+
+            <img src="/assets/img/projects/nemo/qualitative.jpg" style="width: 100%;">
+             <p class="image-caption">Qualitative results. Predictions of CAT-Seg and SED on ScanNet (first and third rows) and
+                ScanNet++ (second and fourth rows) data.</p>
+
+            <h4>Ablation and sensitivity</h4>
+            <p class="text">
+                All three components of NEMO contribute to its performance. Adapter accumulation is the main driver
+                (&minus;1.4 mIoU when removed), while random slot matching and a single descriptor per domain cost &minus;0.5 and
+                &minus;0.4 mIoU, respectively. Notably, with only \(K = 3\) retrieved experts, NEMO matches SemLA with \(K = 10\):
+                continual merging aggregates knowledge across frames rather than across many adapters loaded at once, reducing
+                retrieval and merging costs at deployment time.
+            </p>
+            <div class="table-responsive nemo-table" style="max-width: 46rem;">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th rowspan="2" style="vertical-align: middle;">Method</th><th colspan="2">ScanNet</th><th colspan="2">ScanNet++</th><th rowspan="2" style="vertical-align: middle;">Mean</th></tr>
+                        <tr><th>CAT-Seg</th><th>SED</th><th>CAT-Seg</th><th>SED</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>SemLA</td><td>51.7 <small class="nemo-loss">&minus;1.4</small></td><td>49.4 <small class="nemo-loss">&minus;2.1</small></td><td>46.4 <small class="nemo-loss">&minus;1.9</small></td><td>46.5 <small class="nemo-loss">&minus;2.6</small></td><td>48.5 <small class="nemo-loss">&minus;2.0</small></td></tr>
+                        <tr><td>NEMO w/o accumulation</td><td>52.1 <small class="nemo-loss">&minus;1.0</small></td><td>50.3 <small class="nemo-loss">&minus;1.2</small></td><td>47.0 <small class="nemo-loss">&minus;1.3</small></td><td>47.2 <small class="nemo-loss">&minus;1.9</small></td><td>49.1 <small class="nemo-loss">&minus;1.4</small></td></tr>
+                        <tr><td>NEMO w/ random match</td><td>52.5 <small class="nemo-loss">&minus;0.6</small></td><td>51.2 <small class="nemo-loss">&minus;0.3</small></td><td>47.7 <small class="nemo-loss">&minus;0.6</small></td><td>48.6 <small class="nemo-loss">&minus;0.5</small></td><td>50.0 <small class="nemo-loss">&minus;0.5</small></td></tr>
+                        <tr><td>NEMO w/ single descriptor</td><td>52.7 <small class="nemo-loss">&minus;0.4</small></td><td>50.9 <small class="nemo-loss">&minus;0.6</small></td><td>48.0 <small class="nemo-loss">&minus;0.3</small></td><td>48.7 <small class="nemo-loss">&minus;0.4</small></td><td>50.1 <small class="nemo-loss">&minus;0.4</small></td></tr>
+                        <tr class="nemo-ours"><td><b>NEMO (full)</b></td><td><b>53.1</b></td><td><b>51.5</b></td><td><b>48.3</b></td><td><b>49.1</b></td><td><b>50.5</b></td></tr>
+                    </tbody>
+                </table>
+            </div>
+             <p class="image-caption">Ablation of the NEMO components on the validation splits (mIoU, \(K = C = 5\)).
+                <span class="nemo-loss">Red</span>: drop with respect to the full NEMO. Even without each component, NEMO still
+                outperforms SemLA.</p>
+        </div>
+
+    </div>
+
+    <div class="row mb-lg-4 mb-md-3 mb-3">
+        <div class="col" >
+            <h2>Scene graph generation</h2>
+            <p class="text">
+                To assess NEMO in a real-world application, we deploy it as the semantic front-end for scene graph generation,
+                using a sequence collected with a robotic RGB-D sensor (Odin) across two floors of our university building.
+                NEMO achieves an object F1-score of 49%, improving over SemLA and Zero-shot by 21 and 29 points, and a
+                Recall@1 of 69% for language-grounded object retrieval. Zero-shot and SemLA repeatedly misclassify doors and
+                corridor walls as cabinets, producing hallucinations in the scene graph, while NEMO correctly identifies the
+                cabinets as in the ground truth.
+            </p>
+            <div class="table-responsive nemo-table" style="max-width: 36rem;">
+                <table class="table table-sm">
+                    <thead>
+                        <tr><th rowspan="2" style="vertical-align: middle;">Method</th><th colspan="3">Object accuracy</th><th colspan="3">Object retrieval</th></tr>
+                        <tr><th>Prec.</th><th>Rec.</th><th>F1</th><th>R@1</th><th>R@2</th><th>R@3</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>Zero-shot</td><td>18</td><td>22</td><td>20</td><td>60</td><td>60</td><td>60</td></tr>
+                        <tr><td>SemLA</td><td>25</td><td>33</td><td>28</td><td>62</td><td>67</td><td>67</td></tr>
+                        <tr class="nemo-ours"><td><b>NEMO (ours)</b></td><td><b>55</b></td><td><b>44</b></td><td><b>49</b></td><td><b>69</b></td><td><b>73</b></td><td><b>73</b></td></tr>
+                        <tr class="nemo-delta-row"><td>&Delta; vs SemLA</td><td class="nemo-gain">+30</td><td class="nemo-gain">+11</td><td class="nemo-gain">+21</td><td class="nemo-gain">+7</td><td class="nemo-gain">+6</td><td class="nemo-gain">+6</td></tr>
+                    </tbody>
+                </table>
+            </div>
+             <p class="image-caption">Evaluation of NEMO and relevant baselines (with SED) as front-end for scene graph generation (%).
+                <span class="nemo-gain">Green</span>: improvement of NEMO over SemLA.</p>
+            <img src="/assets/img/projects/nemo/scenegraph.jpg" style="width: 100%;">
+             <p class="image-caption">Scene graphs generated with SED Zero-shot, SemLA, and NEMO (left to right), compared with the
+                ground truth. Zero-shot and SemLA produce many false positives caused by repeated wrong cabinet detections, while
+                NEMO identifies the cabinets matching the ground truth.</p>
+        </div>
+
+    </div>
+
+    <div class="row mb-lg-4 mb-md-3 mb-3">
+        <div class="col" >
+            <h2>Additional results</h2>
+            <p class="text">
+                The supplementary material of the paper contains further experiments and visualizations. Select a topic below to
+                explore them. In all tables, <span class="nemo-gain">green</span> values are improvements of NEMO over the baseline
+                and <span class="nemo-loss">red</span> values are degradations; <b>bold</b> marks the best result among the ranked methods.
+            </p>
+
+            <div class="results-explorer" data-results-explorer>
+                <div class="results-menu" role="tablist" aria-label="Additional results topics">
+                    <div class="results-menu-group">
+                        <span class="results-menu-label">Benchmarks</span>
+                        <div class="results-menu-items">
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-per-env" data-target="res-per-env">Per-environment results</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-fisheye" data-target="res-fisheye">Fisheye camera</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-sequences" data-target="res-sequences">Sequences of domains</button>
+                        </div>
+                    </div>
+                    <div class="results-menu-group">
+                        <span class="results-menu-label">Sensitivity</span>
+                        <div class="results-menu-items">
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-topk" data-target="res-topk">Retrieved adapters \(K\)</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-descriptors" data-target="res-descriptors">Descriptors \(C\)</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-alpha" data-target="res-alpha">Accumulation factor \(\alpha\)</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-fps" data-target="res-fps">Frame rate</button>
+                        </div>
+                    </div>
+                    <div class="results-menu-group">
+                        <span class="results-menu-label">Method &amp; setup</span>
+                        <div class="results-menu-items">
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-mm" data-target="res-mm">Comparison with merging methods</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-impl" data-target="res-impl">Implementation details</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-queries" data-target="res-queries">Scene graph queries</button>
+                        </div>
+                    </div>
+                    <div class="results-menu-group">
+                        <span class="results-menu-label">Visualizations</span>
+                        <div class="results-menu-items">
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-qual-scannet" data-target="res-qual-scannet">Qualitative ScanNet</button>
+                            <button type="button" class="results-tab" role="tab" aria-selected="false" aria-controls="res-qual-scannetpp" data-target="res-qual-scannetpp">Qualitative ScanNet++</button>
+                        </div>
+                    </div>
+                </div>
+                <p class="results-hint" data-results-hint>Select a topic to show its results. Select it again to hide them.</p>
+
+                <!-- Per-environment results -->
+                <div class="results-panel" id="res-per-env" role="tabpanel" hidden>
+                    <h4>Per-environment results</h4>
+                    <p class="text">
+                        Full version of the main results, detailed for each environment type shared by ScanNet and ScanNet++
+                        (apartments, bathrooms, bedrooms, living rooms, offices, kitchens, and classrooms) and for the validation splits.
+                        When testing on an environment, the adapter trained on it is removed from the library (leave-one-out).
+                        NEMO outperforms all baselines in every environment type, on both datasets and architectures,
+                        with gains over SemLA ranging from +0.2 to +3.4 mIoU.
+                    </p>
+                    <h5>ScanNet</h5>
+<div class="table-responsive nemo-table" style="max-width: 56rem;">
+<table class="table table-sm">
+<thead><tr><th>Method</th><th>Apt.</th><th>Bath.</th><th>Bed.</th><th>Liv.</th><th>Off.</th><th>Kit.</th><th>Class.</th><th>Val.</th></tr></thead>
+<tbody>
+<tr class="nemo-backbone"><td colspan="9">CAT-Seg</td></tr>
+<tr><td>Zero-shot</td><td>36.0</td><td>42.4</td><td>43.2</td><td>43.0</td><td>40.1</td><td>43.0</td><td>51.8</td><td>44.7</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (oracle)<sup>&dagger;</sup></td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>36.0</td><td>42.5</td><td>43.3</td><td>43.2</td><td>40.1</td><td>43.1</td><td>52.0</td><td>44.9</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>39.0</td><td>44.4</td><td>45.5</td><td>51.2</td><td>43.5</td><td>48.8</td><td>58.1</td><td>49.7</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (full library)</td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>36.0</td><td>42.4</td><td>43.2</td><td>43.1</td><td>40.1</td><td>43.0</td><td>51.8</td><td>44.7</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>38.7</td><td>42.0</td><td>43.2</td><td>46.7</td><td>43.4</td><td>43.5</td><td>57.3</td><td>46.8</td></tr>
+<tr class="nemo-group"><td colspan="9">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>46.7</td><td>50.0</td><td>48.3</td><td>52.0</td><td>46.0</td><td>50.8</td><td>58.9</td><td>51.7</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>48.2</b></td><td><b>51.1</b></td><td><b>50.7</b></td><td><b>53.5</b></td><td><b>47.3</b></td><td><b>52.3</b></td><td><b>62.3</b></td><td><b>53.1</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs SemLA</td><td class="nemo-gain">+1.5</td><td class="nemo-gain">+1.1</td><td class="nemo-gain">+2.4</td><td class="nemo-gain">+1.5</td><td class="nemo-gain">+1.3</td><td class="nemo-gain">+1.5</td><td class="nemo-gain">+3.4</td><td class="nemo-gain">+1.4</td></tr>
+<tr class="nemo-backbone"><td colspan="9">SED</td></tr>
+<tr><td>Zero-shot</td><td>35.9</td><td>32.4</td><td>34.3</td><td>37.6</td><td>33.6</td><td>42.3</td><td>44.5</td><td>36.9</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (oracle)<sup>&dagger;</sup></td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>35.9</td><td>32.7</td><td>34.5</td><td>38.0</td><td>33.7</td><td>42.7</td><td>45.6</td><td>37.9</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>38.9</td><td>44.5</td><td>42.3</td><td>49.4</td><td>40.1</td><td>48.5</td><td>57.3</td><td>47.5</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (full library)</td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>35.9</td><td>32.4</td><td>34.4</td><td>37.7</td><td>33.6</td><td>42.3</td><td>44.5</td><td>37.0</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>38.1</td><td>41.0</td><td>38.7</td><td>44.9</td><td>40.5</td><td>42.2</td><td>54.0</td><td>44.2</td></tr>
+<tr class="nemo-group"><td colspan="9">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>45.6</td><td>48.6</td><td>46.0</td><td>50.2</td><td>44.2</td><td>50.8</td><td>57.2</td><td>49.4</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>48.0</b></td><td><b>50.8</b></td><td><b>48.5</b></td><td><b>52.6</b></td><td><b>45.6</b></td><td><b>52.4</b></td><td><b>60.6</b></td><td><b>51.5</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs SemLA</td><td class="nemo-gain">+2.4</td><td class="nemo-gain">+2.2</td><td class="nemo-gain">+2.5</td><td class="nemo-gain">+2.4</td><td class="nemo-gain">+1.4</td><td class="nemo-gain">+1.6</td><td class="nemo-gain">+3.4</td><td class="nemo-gain">+2.1</td></tr>
+</tbody>
+</table>
+</div>
+                    <h5>ScanNet++</h5>
+<div class="table-responsive nemo-table" style="max-width: 56rem;">
+<table class="table table-sm">
+<thead><tr><th>Method</th><th>Apt.</th><th>Bath.</th><th>Bed.</th><th>Liv.</th><th>Off.</th><th>Kit.</th><th>Class.</th><th>Val.</th></tr></thead>
+<tbody>
+<tr class="nemo-backbone"><td colspan="9">CAT-Seg</td></tr>
+<tr><td>Zero-shot</td><td>38.9</td><td>47.7</td><td>38.8</td><td>40.8</td><td>39.8</td><td>42.6</td><td>45.2</td><td>43.1</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (oracle)<sup>&dagger;</sup></td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>38.9</td><td>47.7</td><td>38.8</td><td>40.8</td><td>39.9</td><td>42.7</td><td>45.4</td><td>43.3</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>43.3</td><td>49.8</td><td>43.5</td><td>42.4</td><td>44.7</td><td>44.7</td><td>49.0</td><td>45.3</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (full library)</td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>38.9</td><td>47.7</td><td>38.8</td><td>40.8</td><td>39.8</td><td>42.6</td><td>45.2</td><td>43.2</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>41.4</td><td>49.1</td><td>41.6</td><td>43.9</td><td>41.8</td><td>43.9</td><td>46.5</td><td>44.0</td></tr>
+<tr class="nemo-group"><td colspan="9">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>43.3</td><td>50.4</td><td>44.4</td><td>44.6</td><td>45.5</td><td>45.6</td><td>53.4</td><td>46.4</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>45.1</b></td><td><b>52.6</b></td><td><b>45.8</b></td><td><b>46.5</b></td><td><b>47.6</b></td><td><b>47.8</b></td><td><b>53.6</b></td><td><b>48.3</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs SemLA</td><td class="nemo-gain">+1.8</td><td class="nemo-gain">+2.2</td><td class="nemo-gain">+1.4</td><td class="nemo-gain">+1.9</td><td class="nemo-gain">+2.1</td><td class="nemo-gain">+2.2</td><td class="nemo-gain">+0.2</td><td class="nemo-gain">+1.9</td></tr>
+<tr class="nemo-backbone"><td colspan="9">SED</td></tr>
+<tr><td>Zero-shot</td><td>38.5</td><td>42.6</td><td>37.9</td><td>38.7</td><td>40.2</td><td>42.2</td><td>43.2</td><td>42.4</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (oracle)<sup>&dagger;</sup></td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>38.6</td><td>42.8</td><td>38.0</td><td>38.8</td><td>40.3</td><td>42.4</td><td>43.8</td><td>42.8</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>43.6</td><td>51.8</td><td>44.0</td><td>41.4</td><td>44.8</td><td>45.1</td><td>49.1</td><td>45.9</td></tr>
+<tr class="nemo-group"><td colspan="9">Pre-adaptation (full library)</td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>38.5</td><td>42.7</td><td>37.9</td><td>38.7</td><td>40.2</td><td>42.2</td><td>43.3</td><td>42.4</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>41.6</td><td>49.4</td><td>42.3</td><td>43.1</td><td>42.1</td><td>43.8</td><td>46.9</td><td>44.4</td></tr>
+<tr class="nemo-group"><td colspan="9">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>43.2</td><td>51.2</td><td>44.4</td><td>44.0</td><td>45.6</td><td>45.6</td><td>52.6</td><td>46.5</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>45.5</b></td><td><b>53.8</b></td><td><b>46.1</b></td><td><b>46.0</b></td><td><b>48.0</b></td><td><b>48.4</b></td><td><b>54.1</b></td><td><b>49.1</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs SemLA</td><td class="nemo-gain">+2.3</td><td class="nemo-gain">+2.6</td><td class="nemo-gain">+1.7</td><td class="nemo-gain">+2.0</td><td class="nemo-gain">+2.4</td><td class="nemo-gain">+2.8</td><td class="nemo-gain">+1.5</td><td class="nemo-gain">+2.6</td></tr>
+</tbody>
+</table>
+</div>
+                    <p class="image-caption">mIoU per environment type. Model Soup averages the adapters' parameters, while Uniform concatenates
+                        them. <sup>&dagger;</sup>Oracle baselines use the environment type of the target scene, unavailable at test time, and are not ranked.</p>
+                </div>
+
+                <!-- Fisheye -->
+                <div class="results-panel" id="res-fisheye" role="tabpanel" hidden>
+                    <h4>Evaluation on a fisheye camera</h4>
+                    <p class="text">
+                        To stress NEMO in out-of-distribution settings, we evaluate it on the rectified fisheye images of the DSLR camera
+                        provided by ScanNet++, while the adapter library is trained on iPhone data. The base models degrade considerably
+                        on DSLR images (&minus;7.2 and &minus;5.6 mIoU on average for CAT-Seg and SED). NEMO remains the most robust method:
+                        it outperforms all ranked baselines in every environment type, with the only exception of bathrooms with CAT-Seg
+                        (&minus;0.1 mIoU), and reaches on average 39.0 and 40.3 mIoU, surpassing even the oracle Uniform.
+                    </p>
+<div class="table-responsive nemo-table" style="max-width: 56rem;">
+<table class="table table-sm">
+<thead><tr><th>Method</th><th>Apt.</th><th>Bath.</th><th>Bed.</th><th>Liv.</th><th>Off.</th><th>Kit.</th><th>Class.</th><th>Val.</th><th>Mean</th></tr></thead>
+<tbody>
+<tr class="nemo-backbone"><td colspan="10">CAT-Seg</td></tr>
+<tr><td>Zero-shot</td><td>30.8</td><td>41.0</td><td>30.4</td><td>34.2</td><td>32.7</td><td>35.8</td><td>38.1</td><td>36.0</td><td>34.9</td></tr>
+<tr class="nemo-group"><td colspan="10">Pre-adaptation (oracle)<sup>&dagger;</sup></td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>30.8</td><td>41.1</td><td>30.4</td><td>34.3</td><td>32.8</td><td>35.8</td><td>38.2</td><td>36.2</td><td>34.9</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>34.4</td><td>43.7</td><td>33.8</td><td>35.5</td><td>37.2</td><td>37.8</td><td>40.7</td><td>38.1</td><td>37.6</td></tr>
+<tr class="nemo-group"><td colspan="10">Pre-adaptation (full library)</td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>30.8</td><td>41.0</td><td>30.4</td><td>34.2</td><td>32.7</td><td>35.8</td><td>38.1</td><td>36.0</td><td>34.9</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>33.0</td><td>43.5</td><td>32.7</td><td>36.8</td><td>34.8</td><td>37.4</td><td>39.4</td><td>37.0</td><td>36.8</td></tr>
+<tr class="nemo-group"><td colspan="10">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>33.7</td><td><b>44.7</b></td><td>34.0</td><td>37.1</td><td>33.4</td><td>38.2</td><td>42.0</td><td>36.6</td><td>37.5</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>35.2</b></td><td>44.6</td><td><b>35.1</b></td><td><b>38.1</b></td><td><b>36.7</b></td><td><b>39.5</b></td><td><b>44.2</b></td><td><b>38.7</b></td><td><b>39.0</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs best non-oracle baseline</td><td class="nemo-gain">+1.5</td><td class="nemo-loss">&minus;0.1</td><td class="nemo-gain">+1.1</td><td class="nemo-gain">+1.0</td><td class="nemo-gain">+1.9</td><td class="nemo-gain">+1.3</td><td class="nemo-gain">+2.2</td><td class="nemo-gain">+1.7</td><td class="nemo-gain">+1.5</td></tr>
+<tr class="nemo-backbone"><td colspan="10">SED</td></tr>
+<tr><td>Zero-shot</td><td>31.7</td><td>36.9</td><td>31.0</td><td>34.7</td><td>34.8</td><td>37.3</td><td>37.6</td><td>36.5</td><td>35.1</td></tr>
+<tr class="nemo-group"><td colspan="10">Pre-adaptation (oracle)<sup>&dagger;</sup></td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>31.7</td><td>37.0</td><td>31.0</td><td>34.8</td><td>34.8</td><td>37.5</td><td>37.9</td><td>36.7</td><td>35.2</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>35.9</td><td>46.0</td><td>35.5</td><td>36.9</td><td>38.6</td><td>39.6</td><td>41.1</td><td>39.6</td><td>39.2</td></tr>
+<tr class="nemo-group"><td colspan="10">Pre-adaptation (full library)</td></tr>
+<tr><td class="nemo-sub">Model Soup</td><td>31.7</td><td>36.9</td><td>31.0</td><td>34.7</td><td>34.8</td><td>37.3</td><td>37.6</td><td>36.5</td><td>35.1</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>34.4</td><td>43.7</td><td>34.0</td><td>38.2</td><td>36.8</td><td>38.4</td><td>39.9</td><td>38.6</td><td>38.0</td></tr>
+<tr class="nemo-group"><td colspan="10">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>34.9</td><td>45.6</td><td>35.0</td><td>38.6</td><td>34.6</td><td>38.9</td><td>41.9</td><td>37.8</td><td>38.4</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>36.5</b></td><td><b>45.9</b></td><td><b>36.3</b></td><td><b>39.6</b></td><td><b>38.2</b></td><td><b>40.7</b></td><td><b>44.5</b></td><td><b>40.4</b></td><td><b>40.3</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs best non-oracle baseline</td><td class="nemo-gain">+1.6</td><td class="nemo-gain">+0.3</td><td class="nemo-gain">+1.3</td><td class="nemo-gain">+1.0</td><td class="nemo-gain">+1.4</td><td class="nemo-gain">+1.8</td><td class="nemo-gain">+2.6</td><td class="nemo-gain">+1.8</td><td class="nemo-gain">+1.9</td></tr>
+</tbody>
+</table>
+</div>
+                    <p class="image-caption">mIoU on ScanNet++ rectified fisheye (DSLR) images. &Delta; is computed with respect to the strongest non-oracle
+                        ranked baseline. <sup>&dagger;</sup>Oracle baselines are not ranked.</p>
+                </div>
+
+                <!-- Sequences -->
+                <div class="results-panel" id="res-sequences" role="tabpanel" hidden>
+                    <h4>Evaluation in sequences of domains</h4>
+                    <p class="text">
+                        To emulate a robot traversing multiple domains during a mission, we concatenate 4 randomly chosen environments in a
+                        single sequence (50 sequences per dataset). The oracle Uniform only knows the type of the first environment: it is
+                        competitive there, but its advantage vanishes at the first domain shift. NEMO achieves the best performance in every
+                        environment of the sequences, and its gain over SemLA persists after every transition: the contribution of the
+                        adapters of past domains quickly becomes negligible (around 6% after 4 frames).
+                    </p>
+<div class="table-responsive nemo-table" style="max-width: 56rem;">
+<table class="table table-sm">
+<thead><tr><th rowspan="2" style="vertical-align: middle;">Method</th><th colspan="4">ScanNet</th><th colspan="4">ScanNet++</th><th rowspan="2" style="vertical-align: middle;">Mean</th></tr><tr><th>Env 1</th><th>Env 2</th><th>Env 3</th><th>Env 4</th><th>Env 1</th><th>Env 2</th><th>Env 3</th><th>Env 4</th></tr></thead>
+<tbody>
+<tr class="nemo-backbone"><td colspan="10">CAT-Seg</td></tr>
+<tr><td>Zero-shot</td><td>46.1</td><td>45.6</td><td>44.5</td><td>43.7</td><td>42.6</td><td>44.7</td><td>41.4</td><td>41.9</td><td>43.8</td></tr>
+<tr class="nemo-group"><td colspan="10">Pre-adaptation</td></tr>
+<tr><td class="nemo-sub">Uniform oracle<sup>&dagger;</sup></td><td>51.1</td><td>45.5</td><td>45.3</td><td>45.1</td><td>45.8</td><td>45.8</td><td>41.3</td><td>42.7</td><td>45.3</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>48.8</td><td>46.7</td><td>46.6</td><td>46.0</td><td>44.0</td><td>46.5</td><td>41.8</td><td>42.1</td><td>45.3</td></tr>
+<tr class="nemo-group"><td colspan="10">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>51.0</td><td>51.7</td><td>50.0</td><td>51.7</td><td>47.5</td><td>47.6</td><td>45.7</td><td>45.4</td><td>48.8</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>53.5</b></td><td><b>52.8</b></td><td><b>51.8</b></td><td><b>52.8</b></td><td><b>48.9</b></td><td><b>49.7</b></td><td><b>47.6</b></td><td><b>47.4</b></td><td><b>50.5</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs SemLA</td><td class="nemo-gain">+2.5</td><td class="nemo-gain">+1.1</td><td class="nemo-gain">+1.8</td><td class="nemo-gain">+1.1</td><td class="nemo-gain">+1.4</td><td class="nemo-gain">+2.1</td><td class="nemo-gain">+1.9</td><td class="nemo-gain">+2.0</td><td class="nemo-gain">+1.7</td></tr>
+<tr class="nemo-backbone"><td colspan="10">SED</td></tr>
+<tr><td>Zero-shot</td><td>38.1</td><td>38.2</td><td>36.0</td><td>35.5</td><td>42.4</td><td>43.3</td><td>40.3</td><td>41.3</td><td>39.4</td></tr>
+<tr class="nemo-group"><td colspan="10">Pre-adaptation</td></tr>
+<tr><td class="nemo-sub">Uniform oracle<sup>&dagger;</sup></td><td>48.2</td><td>41.7</td><td>40.6</td><td>40.4</td><td>47.2</td><td>44.8</td><td>41.1</td><td>42.5</td><td>43.3</td></tr>
+<tr><td class="nemo-sub">Uniform</td><td>45.2</td><td>44.1</td><td>43.3</td><td>42.3</td><td>45.1</td><td>46.2</td><td>42.1</td><td>42.4</td><td>43.8</td></tr>
+<tr class="nemo-group"><td colspan="10">Per-frame</td></tr>
+<tr><td class="nemo-sub">SemLA</td><td>48.9</td><td>49.7</td><td>48.0</td><td>48.8</td><td>48.3</td><td>47.5</td><td>46.0</td><td>45.5</td><td>47.8</td></tr>
+<tr class="nemo-ours"><td class="nemo-sub"><b>NEMO (ours)</b></td><td><b>51.8</b></td><td><b>51.2</b></td><td><b>50.2</b></td><td><b>50.9</b></td><td><b>50.4</b></td><td><b>50.2</b></td><td><b>48.1</b></td><td><b>48.2</b></td><td><b>50.1</b></td></tr>
+<tr class="nemo-delta-row"><td class="nemo-sub">&Delta; vs SemLA</td><td class="nemo-gain">+2.9</td><td class="nemo-gain">+1.5</td><td class="nemo-gain">+2.2</td><td class="nemo-gain">+2.1</td><td class="nemo-gain">+2.1</td><td class="nemo-gain">+2.7</td><td class="nemo-gain">+2.1</td><td class="nemo-gain">+2.7</td><td class="nemo-gain">+2.3</td></tr>
+</tbody>
+</table>
+</div>
+                    <p class="image-caption">mIoU along sequences of 4 environments (\(K = C = 5\)). <sup>&dagger;</sup>Oracle baselines are not ranked.</p>
+                </div>
+
+                <!-- top-K -->
+                <div class="results-panel" id="res-topk" role="tabpanel" hidden>
+                    <h4>Number of retrieved adapters \(K\)</h4>
+                    <p class="text">
+                        NEMO consistently outperforms SemLA for every number of adapters retrieved per frame. With only \(K = 3\) experts,
+                        NEMO matches SemLA with \(K = 10\): continual merging aggregates knowledge across frames rather than across many
+                        adapters loaded at once, which reduces retrieval and merging costs and bounds the number of additional parameters.
+                    </p>
+<div class="table-responsive nemo-table" style="max-width: 44rem;">
+<table class="table table-sm">
+<thead><tr><th rowspan="2" style="vertical-align: middle;">Method</th><th colspan="4">ScanNet</th><th colspan="4">ScanNet++</th></tr><tr><th>K=3</th><th>K=5</th><th>K=7</th><th>K=10</th><th>K=3</th><th>K=5</th><th>K=7</th><th>K=10</th></tr></thead>
+<tbody>
+<tr class="nemo-backbone"><td colspan="9">CAT-Seg</td></tr>
+<tr><td>SemLA</td><td>50.1</td><td>51.7</td><td>52.3</td><td>52.7</td><td>44.6</td><td>46.4</td><td>47.3</td><td>47.9</td></tr>
+<tr class="nemo-ours"><td><b>NEMO (ours)</b></td><td><b>52.6</b></td><td><b>53.1</b></td><td><b>53.3</b></td><td><b>53.3</b></td><td><b>47.9</b></td><td><b>48.3</b></td><td><b>48.6</b></td><td><b>48.7</b></td></tr>
+<tr class="nemo-delta-row"><td>&Delta; vs SemLA</td><td class="nemo-gain">+2.5</td><td class="nemo-gain">+1.4</td><td class="nemo-gain">+1.0</td><td class="nemo-gain">+0.6</td><td class="nemo-gain">+3.3</td><td class="nemo-gain">+1.9</td><td class="nemo-gain">+1.3</td><td class="nemo-gain">+0.8</td></tr>
+<tr class="nemo-backbone"><td colspan="9">SED</td></tr>
+<tr><td>SemLA</td><td>47.6</td><td>49.4</td><td>50.1</td><td>50.6</td><td>44.5</td><td>46.5</td><td>47.4</td><td>48.0</td></tr>
+<tr class="nemo-ours"><td><b>NEMO (ours)</b></td><td><b>50.8</b></td><td><b>51.5</b></td><td><b>51.8</b></td><td><b>51.9</b></td><td><b>48.2</b></td><td><b>49.1</b></td><td><b>49.4</b></td><td><b>49.5</b></td></tr>
+<tr class="nemo-delta-row"><td>&Delta; vs SemLA</td><td class="nemo-gain">+3.2</td><td class="nemo-gain">+2.1</td><td class="nemo-gain">+1.7</td><td class="nemo-gain">+1.3</td><td class="nemo-gain">+3.7</td><td class="nemo-gain">+2.6</td><td class="nemo-gain">+2.0</td><td class="nemo-gain">+1.5</td></tr>
+</tbody>
+</table>
+</div>
+                    <p class="image-caption">mIoU on the validation splits varying the number of retrieved adapters \(K\).</p>
+                </div>
+
+                <!-- descriptors C -->
+                <div class="results-panel" id="res-descriptors" role="tabpanel" hidden>
+                    <h4>Number of descriptors per domain \(C\)</h4>
+                    <p class="text">
+                        A single descriptor per domain yields the lowest results, yet still above SemLA. Accuracy increases with \(C\),
+                        with the largest gain between \(C = 1\) and \(C = 5\) and marginal improvements beyond. We therefore use \(C = 5\).
+                    </p>
+                    <img src="/assets/img/projects/nemo/sens_c.jpg" style="width: 75%;">
+                    <p class="image-caption">Effect of the number of descriptors \(C\) for each domain in the library (validation splits, \(K = 5\)).</p>
+                </div>
+
+                <!-- alpha -->
+                <div class="results-panel" id="res-alpha" role="tabpanel" hidden>
+                    <h4>Effect of the accumulation factor \(\alpha\)</h4>
+                    <p class="text">
+                        The merging step can be generalized with an accumulation factor \(\alpha\):
+                        \(d_k^{(t)} = \alpha\, d_k^{(t-1)} + (1-\alpha)\, d_j^{(t)}\) and \(M_k^{(t)} = \alpha\, M_k^{(t-1)} + (1-\alpha)\, M_j^{(t)}\).
+                        An \(\alpha\) close to 1 means long memory and slow adaptation, while a low \(\alpha\) behaves similarly to SemLA;
+                        NEMO's simple averaging corresponds to \(\alpha = 0.5\). On ScanNet (30 FPS), performance improves up to
+                        \(\alpha = 0.75\) and drops sharply at \(\alpha = 0.99\); on ScanNet++ (6 FPS) the peak is at \(\alpha = 0.5\).
+                        At high frame rates consecutive images are nearly identical, so a longer memory is tolerated, while at low frame rates
+                        the accumulated adapters become outdated quickly. Averaging is a good trade-off that requires no tuning.
+                    </p>
+                    <img src="/assets/img/projects/nemo/alpha.jpg" style="width: 75%;">
+                    <p class="image-caption">Effect of the accumulation factor \(\alpha\) (validation splits, \(K = C = 5\)).</p>
+                </div>
+
+                <!-- fps -->
+                <div class="results-panel" id="res-fps" role="tabpanel" hidden>
+                    <h4>Robustness at different frame rates</h4>
+                    <p class="text">
+                        Since NEMO exploits the correlation between consecutive frames, we subsample the ScanNet (30 FPS) and ScanNet++
+                        (6 FPS) sequences down to 1 FPS. NEMO consistently outperforms SemLA at all frame rates, with gains from +1.4 to
+                        +2.0 mIoU with CAT-Seg and from +2.1 to +2.7 mIoU with SED, and its performance varies by at most 0.5 mIoU.
+                        This matters on robots, where the processing rate depends on low-power hardware.
+                    </p>
+                    <img src="/assets/img/projects/nemo/fps.jpg" style="width: 75%;">
+                    <p class="image-caption">NEMO and SemLA at different frame rates (validation splits, \(K = C = 5\)).</p>
+                </div>
+
+                <!-- MM comparison -->
+                <div class="results-panel" id="res-mm" role="tabpanel" hidden>
+                    <h4>Comparison with model merging frameworks</h4>
+                    <p class="text">
+                        We compare the features required for deployment on an autonomous mobile robot: no gradient propagation at test time,
+                        support for a large (hundreds or more) and extensible library of adapters, per-frame applicability, operation on
+                        continual streams, and support for semantic segmentation. SemLA is the only other framework applicable to our setting,
+                        but it was designed neither for a large library nor for a continual stream: these are the two gaps NEMO addresses.
+                    </p>
+                    <div class="table-responsive nemo-table" style="max-width: 44rem;">
+                        <table class="table table-sm">
+                            <thead>
+                                <tr><th>Method</th><th>Gradient-free</th><th>Large library</th><th>Extensible library</th><th>Per-frame</th><th>Continual stream</th><th>Sem. seg.</th></tr>
+                            </thead>
+                            <tbody>
+<tr><td>AdaMerging</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td></tr>
+<tr><td>SyMerge</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td>&sim;</td></tr>
+<tr><td>MINGLE</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td>&sim;</td><td>&sim;</td><td>&sim;</td><td class="nemo-loss">&#10007;</td></tr>
+<tr><td>DaWin</td><td class="nemo-gain">&#10003;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td><td class="nemo-gain">&#10003;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td></tr>
+<tr><td>LoGo</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td></tr>
+<tr><td>qa-FLoRA</td><td class="nemo-gain">&#10003;</td><td>&sim;</td><td>&sim;</td><td class="nemo-gain">&#10003;</td><td class="nemo-loss">&#10007;</td><td class="nemo-loss">&#10007;</td></tr>
+<tr><td>SemLA</td><td class="nemo-gain">&#10003;</td><td class="nemo-loss">&#10007;</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-loss">&#10007;</td><td class="nemo-gain">&#10003;</td></tr>
+<tr class="nemo-ours"><td><b>NEMO (ours)</b></td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td><td class="nemo-gain">&#10003;</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="image-caption"><span class="nemo-gain">&#10003;</span> supported, <span class="nemo-loss">&#10007;</span> not supported,
+                        &sim; partially supported. All methods are unsupervised at test time.</p>
+                </div>
+
+                <!-- implementation -->
+                <div class="results-panel" id="res-impl" role="tabpanel" hidden>
+                    <h4>Implementation details</h4>
+                    <p class="text">
+                        We attach a LoRA (rank 8) to each linear layer of the visual encoder and decoder of CAT-Seg (ViT-L) and SED
+                        (ConvNeXt-L), excluding the text encoder so that text embeddings can be computed once before deployment. The adapters
+                        have 2.1M and 2.3M parameters, 0.48% and 0.64% of the model size, respectively. Each adapter is trained with the
+                        models' standard segmentation loss (learning rate 2e&minus;4, batch size 2) with early stopping on the validation
+                        mIoU, taking 30 to 60 minutes on a single GPU. The library contains 1421 adapters: 565 for ScanNet (first acquisition
+                        of each scene) and 856 for ScanNet++ (iPhone data), excluding the validation splits. At test time the full library is
+                        used without distinguishing the dataset of origin, evaluating NEMO on 525 and 758 unique environments.
+                    </p>
+                    <div class="table-responsive nemo-table" style="max-width: 24rem;">
+                        <table class="table table-sm">
+                            <thead><tr><th>Split</th><th>ScanNet</th><th>ScanNet++</th></tr></thead>
+                            <tbody>
+                                <tr><td>Apartments</td><td>14</td><td>221</td></tr>
+                                <tr><td>Bathrooms</td><td>91</td><td>68</td></tr>
+                                <tr><td>Bedrooms</td><td>118</td><td>155</td></tr>
+                                <tr><td>Living rooms</td><td>108</td><td>28</td></tr>
+                                <tr><td>Offices</td><td>68</td><td>174</td></tr>
+                                <tr><td>Kitchens</td><td>53</td><td>50</td></tr>
+                                <tr><td>Classrooms</td><td>23</td><td>46</td></tr>
+                                <tr><td>Validation</td><td>142</td><td>50</td></tr>
+                                <tr class="nemo-ours"><td><b>Unique envs</b></td><td><b>525</b></td><td><b>758</b></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="image-caption">Number of test environments for each evaluation split. The environment type splits are disjoint,
+                        while the validation split partially overlaps them.</p>
+                </div>
+
+                <!-- queries -->
+                <div class="results-panel" id="res-queries" role="tabpanel" hidden>
+                    <h4>Language queries for scene graph object retrieval</h4>
+                    <p class="text">
+                        The 15 textual queries used to retrieve objects from the scene graph built with data from the Odin sensor. The first
+                        5 describe the target object through an attribute, while the remaining 10 specify a relation between two objects to
+                        disambiguate the target from other instances of the same category. With NEMO as semantic front-end, the graph
+                        contains objects that the baselines miss, and many false positives caused by spurious segmentation errors are removed.
+                    </p>
+                    <div class="table-responsive nemo-table" style="max-width: 30rem;">
+                        <table class="table table-sm">
+                            <tbody>
+                                <tr class="nemo-backbone"><td>Object with attribute</td></tr>
+                                <tr><td class="nemo-sub">The burgundy armchairs</td></tr>
+                                <tr><td class="nemo-sub">The white glass-door display cabinet</td></tr>
+                                <tr><td class="nemo-sub">The whiteboard with equations</td></tr>
+                                <tr><td class="nemo-sub">The white radiator</td></tr>
+                                <tr><td class="nemo-sub">The beige metal lockers</td></tr>
+                                <tr class="nemo-backbone"><td>Spatial relational</td></tr>
+                                <tr><td class="nemo-sub">The green sofa next to the burgundy armchairs</td></tr>
+                                <tr><td class="nemo-sub">The armchairs next to the radiator</td></tr>
+                                <tr><td class="nemo-sub">The whiteboard near the green sofa</td></tr>
+                                <tr><td class="nemo-sub">The green sofa beside the Christmas tree</td></tr>
+                                <tr><td class="nemo-sub">The radiator next to the burgundy armchairs</td></tr>
+                                <tr><td class="nemo-sub">The sofa closest to the display cabinet</td></tr>
+                                <tr><td class="nemo-sub">The sofa closest to the lockers</td></tr>
+                                <tr><td class="nemo-sub">The green sofa closest to the radiator</td></tr>
+                                <tr><td class="nemo-sub">The white cabinets closest to the lockers</td></tr>
+                                <tr><td class="nemo-sub">The lockers closest to the white cabinets</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- qualitative ScanNet -->
+                <div class="results-panel" id="res-qual-scannet" role="tabpanel" hidden>
+                    <h4>Additional qualitative results on ScanNet</h4>
+                    <p class="text">
+                        The baselines show three recurring failures: they assign the wrong class to entire objects, fragment a single object
+                        into multiple classes, or miss large uniform objects by merging them with the wall. NEMO predicts the correct class and
+                        produces coherent masks that closely match the ground truth.
+                    </p>
+                    <img src="/assets/img/projects/nemo/qual_scannet.jpg" style="width: 100%;" loading="lazy">
+                    <p class="image-caption">Predictions of CAT-Seg and SED on ScanNet frames from validation environments.</p>
+                </div>
+
+                <!-- qualitative ScanNet++ -->
+                <div class="results-panel" id="res-qual-scannetpp" role="tabpanel" hidden>
+                    <h4>Additional qualitative results on ScanNet++</h4>
+                    <p class="text">
+                        As on ScanNet, the baselines assign wrong classes to whole objects (e.g., cabinets), fragment objects such as doors, and
+                        merge large uniform objects such as blinds and cabinets with the wall, while NEMO produces coherent and correct masks.
+                    </p>
+                    <img src="/assets/img/projects/nemo/qual_scannetpp.jpg" style="width: 100%;" loading="lazy">
+                    <p class="image-caption">Predictions of CAT-Seg and SED on ScanNet++ frames from validation scenes.</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+<script>
+  (function () {
+    document.querySelectorAll('[data-results-explorer]').forEach(function (explorer) {
+      var tabs = explorer.querySelectorAll('.results-tab');
+      var panels = explorer.querySelectorAll('.results-panel');
+      var hint = explorer.querySelector('[data-results-hint]');
+      tabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var wasActive = tab.classList.contains('active');
+          tabs.forEach(function (t) { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
+          panels.forEach(function (p) { p.hidden = true; });
+          if (!wasActive) {
+            tab.classList.add('active');
+            tab.setAttribute('aria-selected', 'true');
+            var panel = explorer.querySelector('#' + tab.dataset.target);
+            if (panel) { panel.hidden = false; }
+          }
+          if (hint) { hint.hidden = !wasActive; }
+        });
+      });
+    });
+  })();
+</script>
+
+</div>

@@ -20,6 +20,8 @@ group :jekyll_plugins do
     gem 'unicode_utils'
     gem 'webrick'
 end
+# Former standard-library gems no longer bundled by default in Ruby 4.0
+gem 'ostruct'
 group :other_plugins do
     gem 'feedjira'
     gem 'httparty'

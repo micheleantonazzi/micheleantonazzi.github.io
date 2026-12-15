@@ -930,6 +930,129 @@ footer.sticky-bottom {
     margin-left: auto;
     margin-right: auto;
   }
+
+  // Result tables: improvement (green) and degradation (red) with respect to a baseline
+  .nemo-gain {
+    color: #1f9d55 !important;
+    font-weight: 600;
+  }
+  .nemo-loss {
+    color: #d64545 !important;
+    font-weight: 600;
+  }
+  small.nemo-gain, small.nemo-loss {
+    font-size: 0.78em;
+    margin-left: 0.25em;
+  }
+
+  .nemo-table {
+    margin: 1.5rem auto 0;
+    font-size: 0.9rem;
+
+    td:first-child, th:first-child {
+      text-align: left;
+      white-space: nowrap;
+    }
+    .nemo-backbone td {
+      font-weight: 600;
+      color: var(--global-theme-color);
+      background-color: var(--global-surface-tint-color);
+    }
+    .nemo-group td {
+      font-style: italic;
+      color: var(--global-text-color-light);
+      border-top: none;
+      padding-top: 0.15rem;
+      padding-bottom: 0.15rem;
+    }
+    .nemo-sub {
+      padding-left: 1.2rem;
+    }
+    .nemo-ours td {
+      background-color: var(--global-accent-soft-color);
+    }
+    .nemo-delta-row td {
+      border-top: none;
+      font-size: 0.85em;
+    }
+  }
+
+  // Appendix explorer: topic menu + one visible panel at a time
+  .results-explorer {
+    max-width: 96ch;
+    margin: 0 auto;
+  }
+  .results-menu {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1.25rem 2rem;
+    margin: 1.25rem 0 0.5rem;
+  }
+  .results-menu-group {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.45rem;
+
+    .results-menu-label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--global-text-color-light);
+    }
+    .results-menu-items {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.4rem;
+    }
+  }
+  .results-tab {
+    font-size: 0.85rem;
+    font-weight: 500;
+    line-height: 1.2;
+    padding: 0.4em 0.9em;
+    border-radius: 999px;
+    color: var(--global-text-color);
+    background-color: var(--global-card-bg-color);
+    border: 1px solid var(--global-divider-color);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+    &:hover {
+      border-color: var(--global-theme-color);
+      color: var(--global-theme-color);
+    }
+    &.active {
+      background-color: var(--global-theme-color);
+      border-color: var(--global-theme-color);
+      color: #ffffff;
+    }
+  }
+  .results-hint {
+    font-size: 0.86rem !important;
+    color: var(--global-text-color-light);
+    margin-top: 0.75rem;
+  }
+  .results-panel {
+    margin-top: 1.5rem;
+    padding: 1.5rem 1.25rem 0.5rem;
+    border: 1px solid var(--global-divider-color);
+    border-radius: 12px;
+    background-color: var(--global-card-bg-color);
+
+    h4 {
+      margin-top: 0;
+    }
+    h5 {
+      font-size: 1rem;
+      font-weight: 600;
+      margin-top: 1.5rem;
+      color: var(--global-text-color);
+    }
+  }
 }
 
 // Publications
