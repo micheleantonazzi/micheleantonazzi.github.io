@@ -22,6 +22,9 @@ toggles:
       - icon: fa fa-file-pdf
         link: https://doi.org/10.48550/arXiv.2609.37602
         text: arXiv paper
+      - icon: fa-brands fa-github
+        link: https://github.com/SIMNAV-Project/when-to-adapt
+        text: Code
 ---
 
 {% include research_html/when_to_adapt.html %}

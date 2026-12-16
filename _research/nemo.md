@@ -19,8 +19,8 @@ authors: >
 toggles:
   -
       - icon: fa fa-file-pdf
-        link: "#"
-        text: arXiv paper (coming soon)
+        link: https://arxiv.org/abs/2612.24711
+        text: arXiv paper
       - icon: fa-brands fa-github
         link: "#"
         text: Code (coming soon)
